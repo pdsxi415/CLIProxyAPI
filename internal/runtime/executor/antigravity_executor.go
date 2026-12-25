@@ -35,16 +35,14 @@ import (
 )
 
 const (
-	antigravityBaseURLDaily                = "https://daily-cloudcode-pa.googleapis.com"
-	antigravitySandboxBaseURLDaily         = "https://daily-cloudcode-pa.sandbox.googleapis.com"
-	antigravityBaseURLProd                 = "https://cloudcode-pa.googleapis.com"
-	antigravityCountTokensPath             = "/v1internal:countTokens"
-	antigravityStreamPath                  = "/v1internal:streamGenerateContent"
-	antigravityGeneratePath                = "/v1internal:generateContent"
-	antigravityClientID                    = "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com"
-	antigravityClientSecret                = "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"
+	antigravityBaseURLDaily    = antigravity.DailyAPIEndpoint
+	antigravityBaseURLProd     = antigravity.APIEndpoint
+	antigravityCountTokensPath = "/v1internal:countTokens"
+	antigravityStreamPath      = "/v1internal:streamGenerateContent"
+	antigravityGeneratePath    = "/v1internal:generateContent"
+
 	antigravityAuthType                    = "antigravity"
-	antigravityRequestTokenSafetyWindow    = 5 * time.Minute
+	antigravityRequestTokenSafetyWindow    = cliproxyauth.AntigravityRequestTokenSafetyWindow
 	antigravityCreditsHintRefreshInterval  = cliproxyauth.AntigravityCreditsHintRefreshInterval
 	antigravityCreditsHintRefreshTimeout   = 5 * time.Second
 	antigravityShortQuotaCooldownThreshold = 5 * time.Minute
@@ -659,10 +657,14 @@ func scrubAntigravityThoughtSignaturesDoc(ctx context.Context, doc *ojson.Doc, a
 }
 
 func sanitizeAntigravityGeminiRequestSignaturesDoc(modelName string, doc *ojson.Doc) {
+	sanitizeAntigravityGeminiRequestSignaturesDocContext(context.Background(), modelName, doc)
+}
+
+func sanitizeAntigravityGeminiRequestSignaturesDocContext(ctx context.Context, modelName string, doc *ojson.Doc) {
 	if doc == nil || !antigravityUsesReasoningReplayCache(modelName) {
 		return
 	}
-	internalsignature.SanitizeNonVertexGeminiRequestThoughtSignaturesDoc(doc, "request.contents")
+	internalsignature.SanitizeNonVertexGeminiRequestThoughtSignaturesDocContext(ctx, doc, "request.contents")
 	normalizeAntigravityGeminiFunctionResponseRolesDoc(doc)
 }
 
@@ -1141,6 +1143,19 @@ func logAntigravitySignatureStrip(before, after int, stage, reason string) {
 
 // Identifier returns the executor identifier.
 func (e *AntigravityExecutor) Identifier() string { return antigravityAuthType }
+
+// SupportsAntigravityCrossAccountSignatureScrubbing reports that AntigravityExecutor
+// scrubs foreign thought signatures and enforces post-finalize signature ownership
+// before sending requests upstream.
+func (*AntigravityExecutor) SupportsAntigravityCrossAccountSignatureScrubbing() bool {
+	return true
+}
+
+// ReportsAntigravityBusinessAttempt reports that AntigravityExecutor explicitly
+// records business upstream execution attempts at the HTTP dispatch boundary.
+func (*AntigravityExecutor) ReportsAntigravityBusinessAttempt() bool {
+	return true
+}
 
 // PrepareRequest injects Antigravity credentials into the outgoing HTTP request.
 func (e *AntigravityExecutor) PrepareRequest(req *http.Request, auth *cliproxyauth.Auth) error {
